@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Fruit & Vegetable Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-50 to-orange-50 min-h-screen p-4">
+    <div class="max-w-7xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-xl overflow-hidden">
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-green-600 to-orange-600 p-6 text-white">
+                <h1 class="text-3xl font-bold mb-2">Real-Time Fruit & Vegetable Scanner</h1>
+                <p class="text-green-50">Scan items with your webcam for instant classification</p>
+            </div>
+
+            <div class="p-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Camera Section -->
+                    <div>
+                        <div class="bg-gray-900 rounded-xl overflow-hidden relative aspect-video">
+                            <video id="video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                            <div class="absolute bottom-4 left-0 right-0 flex justify-center gap-3">
+                                <button id="captureBtn" class="px-6 py-3 bg-white text-gray-900 rounded-full font-semibold hover:bg-gray-100 transition-colors flex items-center gap-2 shadow-lg">
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    </svg>
+                                    Capture & Scan
+                                </button>
+                            </div>
+                            <canvas id="canvas" style="display: none;"></canvas>
+                        </div>
+
+                        <div class="mt-4 p-4 bg-blue-50 rounded-lg">
+                            <h3 class="font-semibold text-blue-900 mb-2">How to use:</h3>
+                            <ol class="text-sm text-blue-800 space-y-1">
+                                <li>1. Camera starts automatically on page load</li>
+                                <li>2. Position a fruit or vegetable in front of the camera</li>
+                                <li>3. Click "Capture & Scan" to analyze the item</li>
+                                <li>4. View results in the panel on the right</li>
+                            </ol>
+                        </div>
+                    </div>
+
+                    <!-- Results Section -->
+                    <div>
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold text-gray-800">
+                                Scan Results (<span id="resultCount">0</span>)
+                            </h2>
+                            <button id="clearBtn" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 transition-colors">
+                                Clear All
+                            </button>
+                        </div>
+
+                        <div id="results" class="space-y-3 max-h-[600px] overflow-y-auto">
+                            <div id="emptyState" class="text-center py-12 text-gray-400">
+                                <svg class="h-12 w-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                </svg>
+                                <p class="text-lg">No scans yet</p>
+                                <p class="text-sm">Capture an image to start scanning</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const captureBtn = document.getElementById('captureBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const results = document.getElementById('results');
+        const emptyState = document.getElementById('emptyState');
+        const resultCount = document.getElementById('resultCount');
+        
+        let captures = [];
+
+        // Start camera on load
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: 1280, height: 720 }
+                });
+                video.srcObject = stream;
+            } catch (error) {
+                console.error('Error accessing camera:', error);
+                alert('Could not access camera. Please ensure camera permissions are granted.');
+            }
+        }
+
+        // Capture image
+        function captureImage() {
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0);
+            
+            canvas.toBlob((blob) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const capture = {
+                        id: Date.now() + Math.random(),
+                        preview: e.target.result,
+                        base64: e.target.result.split(',')[1],
+                        timestamp: new Date().toLocaleTimeString()
+                    };
+                    captures.unshift(capture);
+                    addCaptureToUI(capture);
+                    analyzeImage(capture);
+                };
+                reader.readAsDataURL(blob);
+            }, 'image/jpeg', 0.95);
+        }
+
+        // Add capture to UI
+        function addCaptureToUI(capture) {
+            emptyState.style.display = 'none';
+            
+            const div = document.createElement('div');
+            div.id = `capture-${capture.id}`;
+            div.className = 'bg-gray-50 rounded-xl overflow-hidden shadow-md hover:shadow-lg transition-shadow flex';
+            div.innerHTML = `
+                <img src="${capture.preview}" alt="Captured scan" class="w-32 h-32 object-cover">
+                <div class="flex-1 p-4 flex flex-col justify-between">
+                    <div>
+                        <p class="text-xs text-gray-500 mb-2">${capture.timestamp}</p>
+                        <div id="result-${capture.id}" class="flex items-center gap-2 text-blue-600">
+                            <svg class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="font-medium">Analyzing...</span>
+                        </div>
+                    </div>
+                    <button onclick="removeCapture('${capture.id}')" class="self-end text-red-600 hover:text-red-700 p-2">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            `;
+            
+            results.insertBefore(div, results.firstChild);
+            updateCount();
+        }
+
+        // Analyze image with Claude API
+        async function analyzeImage(capture) {
+            try {
+                const response = await fetch("https://api.anthropic.com/v1/messages", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        model: "claude-sonnet-4-20250514",
+                        max_tokens: 1000,
+                        messages: [{
+                            role: "user",
+                            content: [
+                                {
+                                    type: "image",
+                                    source: {
+                                        type: "base64",
+                                        media_type: "image/jpeg",
+                                        data: capture.base64
+                                    }
+                                },
+                                {
+                                    type: "text",
+                                    text: "Look at this image and determine if it contains a fruit or a vegetable. Respond with ONLY ONE WORD: either 'Fruit' or 'Vegetable'. If the image doesn't clearly show a fruit or vegetable, respond with 'Unknown'."
+                                }
+                            ]
+                        }]
+                    })
+                });
+
+                const data = await response.json();
+                const result = data.content[0].text.trim();
+                
+                updateResult(capture.id, result);
+            } catch (error) {
+                console.error('Error analyzing image:', error);
+                updateResult(capture.id, 'Error');
+            }
+        }
+
+        // Update result in UI
+        function updateResult(captureId, result) {
+            const resultDiv = document.getElementById(`result-${captureId}`);
+            
+            let color = 'text-gray-600';
+            let emoji = '❓';
+            let text = 'Unknown';
+            
+            if (result === 'Fruit') {
+                color = 'text-orange-600';
+                emoji = '🍎';
+                text = 'Fruit';
+            } else if (result === 'Vegetable') {
+                color = 'text-green-600';
+                emoji = '🥬';
+                text = 'Vegetable';
+            } else if (result === 'Error') {
+                color = 'text-red-600';
+                emoji = '⚠️';
+                text = 'Error';
+            }
+            
+            resultDiv.className = `font-bold text-xl ${color}`;
+            resultDiv.innerHTML = `${emoji} ${text}`;
+        }
+
+        // Remove capture
+        window.removeCapture = function(captureId) {
+            const element = document.getElementById(`capture-${captureId}`);
+            if (element) {
+                element.remove();
+                captures = captures.filter(c => c.id !== parseFloat(captureId));
+                updateCount();
+                
+                if (captures.length === 0) {
+                    emptyState.style.display = 'block';
+                }
+            }
+        }
+
+        // Clear all
+        function clearAll() {
+            captures = [];
+            results.innerHTML = `
+                <div id="emptyState" class="text-center py-12 text-gray-400">
+                    <svg class="h-12 w-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <p class="text-lg">No scans yet</p>
+                    <p class="text-sm">Capture an image to start scanning</p>
+                </div>
+            `;
+            updateCount();
+        }
+
+        // Update count
+        function updateCount() {
+            resultCount.textContent = captures.length;
+        }
+
+        // Event listeners
+        captureBtn.addEventListener('click', captureImage);
+        clearBtn.addEventListener('click', clearAll);
+
+        // Start camera on page load
+        startCamera();
+    </script>
+</body>
+</html>
